@@ -1,8 +1,7 @@
 import { useState } from 'react'
-import API_BASE from '../config/api'
-
-const BRANCHES = ['CSE', 'IT', 'ECE', 'ME', 'CE', 'EEE']
-const BATCHES = ['A', 'B', 'C', 'D']
+import api from '../api/api'
+import { BRANCH_OPTIONS, SEMESTER_OPTIONS, BATCH_OPTIONS } from '../config/academicOptions'
+import BulkStudentImportPanel from '../components/BulkStudentImportPanel'
 
 const emptyForm = {
   student_id: '',
@@ -37,26 +36,28 @@ export default function AddStudent() {
     setSubmitting(true)
     setStatus(null)
     try {
-      const res = await fetch(`${API_BASE}/students`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const { data } = await api.post(
+        '/api/students',
+        {
           ...form,
           semester: Number(form.semester),
-        }),
-      })
-      const data = await res.json()
-      if (!res.ok) {
-        setStatus({ type: 'error', message: data.error ?? 'Failed to add student.' })
-      } else {
+          counsellor_name: 'Unassigned',
+        },
+        { timeout: 15000 },
+      )
+
         setStatus({
           type: 'success',
           message: `Student "${data.student?.name}" (ID: ${data.student?.student_id}) added successfully.`,
         })
         setForm(emptyForm)
-      }
-    } catch {
-      setStatus({ type: 'error', message: 'Network error. Is the server running?' })
+    } catch (error) {
+      const message =
+        error?.response?.data?.error ||
+        (error?.code === 'ECONNABORTED'
+          ? 'Request timed out. Check backend connection.'
+          : 'Network error. Is the server running?')
+      setStatus({ type: 'error', message })
     } finally {
       setSubmitting(false)
     }
@@ -64,6 +65,18 @@ export default function AddStudent() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
+      <BulkStudentImportPanel
+        title="Bulk Add Students"
+        onImported={(summary) => {
+          if (Number(summary?.createdCount || 0) > 0) {
+            setStatus({
+              type: 'success',
+              message: `${summary.createdCount} students added successfully via bulk upload.`,
+            })
+          }
+        }}
+      />
+
       <section className="rounded-2xl border border-edu-blue/20 bg-white p-6 shadow-soft">
         <h2 className="mb-6 text-lg font-semibold text-edu-navy">Add New Student</h2>
 
@@ -95,7 +108,7 @@ export default function AddStudent() {
               className={selectCls}
             >
               <option value="">— select branch —</option>
-              {BRANCHES.map((b) => <option key={b} value={b}>{b}</option>)}
+              {BRANCH_OPTIONS.map((b) => <option key={b} value={b}>{b}</option>)}
             </select>
           </div>
 
@@ -104,7 +117,7 @@ export default function AddStudent() {
             <label className="text-sm font-medium text-edu-navy/80">Semester *</label>
             <select name="semester" value={form.semester} onChange={handleChange} className={selectCls}>
               <option value="">— select semester —</option>
-              {[1,2,3,4,5,6,7,8].map((n) => <option key={n} value={n}>Semester {n}</option>)}
+              {SEMESTER_OPTIONS.map((n) => <option key={n} value={n}>Semester {n}</option>)}
             </select>
           </div>
 
@@ -113,7 +126,7 @@ export default function AddStudent() {
             <label className="text-sm font-medium text-edu-navy/80">Batch *</label>
             <select name="batch" value={form.batch} onChange={handleChange} className={selectCls}>
               <option value="">— select batch —</option>
-              {BATCHES.map((b) => <option key={b} value={b}>Batch {b}</option>)}
+              {BATCH_OPTIONS.map((b) => <option key={b} value={b}>Batch {b}</option>)}
             </select>
           </div>
 

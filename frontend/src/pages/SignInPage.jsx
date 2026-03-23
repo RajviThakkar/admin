@@ -92,9 +92,6 @@ function SignInPage() {
             Sign Up
           </Link>
         </p>
-        <Link to="/" className="mt-2 inline-block text-sm font-medium text-edu-navy hover:underline">
-          Back to Landing
-        </Link>
       </section>
     </div>
   )

@@ -8,18 +8,17 @@ import AddStudent from './pages/AddStudent'
 import StudentDashboard from './pages/StudentDashboard'
 import Attendance from './pages/Attendance'
 import PredictCGPA from './pages/PredictCGPA'
-import LandingPage from './pages/LandingPage'
 import SignInPage from './pages/SignInPage'
 import SignUpPage from './pages/SignUpPage'
 
 function AppContent() {
   return (
     <Routes>
-      <Route path="/" element={<LandingPage />} />
-      <Route path="/landing" element={<LandingPage />} />
+      <Route path="/" element={<SignInPage />} />
+      <Route path="/landing" element={<Navigate to="/" replace />} />
       <Route path="/login" element={<SignInPage />} />
       <Route path="/sign-in" element={<Navigate to="/login" replace />} />
-      <Route path="/sign-up" element={<Navigate to="/landing" replace />} />
+      <Route path="/sign-up" element={<Navigate to="/student/signup" replace />} />
       <Route path="/student/login" element={<Navigate to="/login?role=student" replace />} />
       <Route path="/faculty/login" element={<Navigate to="/login?role=faculty" replace />} />
       <Route path="/student/signup" element={<SignUpPage role="student" />} />

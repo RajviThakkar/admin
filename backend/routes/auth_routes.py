@@ -15,7 +15,7 @@ def _generate_token(user_document):
         hours=current_app.config["JWT_ACCESS_TOKEN_EXPIRES_HOURS"]
     )
     payload = {
-        "sub": str(user_document["_id"]),
+        "sub": str(user_document.get("_id") or user_document.get("user_id") or user_document.get("id")),
         "email": user_document.get("email"),
         "role": user_document.get("role"),
         "exp": expires_at,
@@ -59,7 +59,7 @@ def token_required(route_function):
             return jsonify({"error": "User not found"}), 404
 
         g.current_user = {
-            "id": str(user_document["_id"]),
+            "id": str(user_document.get("_id") or user_document.get("user_id") or user_document.get("id")),
             "name": user_document.get("name"),
             "email": user_document.get("email"),
             "role": user_document.get("role"),
@@ -122,7 +122,7 @@ def login_user():
                 "message": "Login successful",
                 "token": token,
                 "access_token": token,
-                "user": find_user_by_id(user_document["_id"]),
+                "user": find_user_by_id(user_document.get("_id") or user_document.get("user_id") or user_document.get("id")),
             }
         )
     except Exception as error:

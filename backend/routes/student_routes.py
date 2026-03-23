@@ -27,6 +27,41 @@ def _to_int(value, default=None):
         return default
 
 
+def _build_student_payload(data):
+    required_fields = [
+        "student_id",
+        "name",
+        "branch",
+        "semester",
+        "batch",
+        "counsellor_name",
+    ]
+    missing = [field for field in required_fields if not data.get(field)]
+    if missing:
+        return None, f"Missing required fields: {', '.join(missing)}"
+
+    normalized_student_id = str(data.get("student_id", "")).strip()
+    normalized_semester = _to_int(data.get("semester"), None)
+    if normalized_semester is None:
+        return None, "semester must be a valid integer"
+
+    payload = {
+        "student_id": normalized_student_id,
+        "name": str(data.get("name", "")).strip(),
+        "branch": str(data.get("branch", "")).strip(),
+        "semester": normalized_semester,
+        "batch": str(data.get("batch", "")).strip(),
+        "counsellor_name": str(data.get("counsellor_name", "")).strip(),
+        # Keep unique indexed fields stable even when admin submits a minimal payload.
+        "enrollment_id": str(data.get("enrollment_id") or f"AUTO-{normalized_student_id}").strip(),
+        "year": str(data.get("year", "")).strip(),
+        "email": str(data.get("email") or f"{normalized_student_id}@edutrack.local").strip().lower(),
+        "cgpa": _to_float(data.get("cgpa"), 0.0),
+        "attendance_percentage": _to_float(data.get("attendance_percentage"), 0.0),
+    }
+    return payload, None
+
+
 # Return all student documents for the frontend dashboard.
 @student_bp.route("", methods=["GET"])
 def get_students():
@@ -65,44 +100,63 @@ def get_students_by_counsellor_route(counsellor_name):
 def create_student_route():
     try:
         data = request.get_json(silent=True) or {}
-        required_fields = [
-            "student_id",
-            "name",
-            "branch",
-            "semester",
-            "batch",
-            "counsellor_name",
-        ]
-        missing = [field for field in required_fields if not data.get(field)]
-        if missing:
-            return jsonify({"error": f"Missing required fields: {', '.join(missing)}"}), 400
-
-        normalized_student_id = str(data.get("student_id", "")).strip()
-        normalized_semester = _to_int(data.get("semester"), None)
-        if normalized_semester is None:
-            return jsonify({"error": "semester must be a valid integer"}), 400
-
-        payload = {
-            "student_id": normalized_student_id,
-            "name": str(data.get("name", "")).strip(),
-            "branch": str(data.get("branch", "")).strip(),
-            "semester": normalized_semester,
-            "batch": str(data.get("batch", "")).strip(),
-            "counsellor_name": str(data.get("counsellor_name", "")).strip(),
-            # Keep unique indexed fields stable even when admin submits a minimal payload.
-            "enrollment_id": str(data.get("enrollment_id") or f"AUTO-{normalized_student_id}").strip(),
-            "year": str(data.get("year", "")).strip(),
-            "email": str(data.get("email") or f"{normalized_student_id}@edutrack.local").strip().lower(),
-            "cgpa": _to_float(data.get("cgpa"), 0.0),
-            "attendance_percentage": _to_float(data.get("attendance_percentage"), 0.0),
-        }
+        payload, validation_error = _build_student_payload(data)
+        if validation_error:
+            return jsonify({"error": validation_error}), 400
 
         student = create_student(payload)
         return jsonify({"message": "Student created successfully", "student": student}), 201
     except DuplicateKeyError:
         return jsonify({"error": "student_id, enrollment_id or email already exists"}), 409
     except Exception as error:
+        if "Duplicate entry" in str(error):
+            return jsonify({"error": "student_id, enrollment_id or email already exists"}), 409
         return jsonify({"error": f"Failed to create student: {str(error)}"}), 500
+
+
+@student_bp.route("/bulk", methods=["POST"])
+def create_students_bulk_route():
+    try:
+        data = request.get_json(silent=True) or {}
+        students = data.get("students")
+        if not isinstance(students, list) or len(students) == 0:
+            return jsonify({"error": "students must be a non-empty array"}), 400
+
+        created_students = []
+        errors = []
+
+        for index, row in enumerate(students, start=1):
+            payload, validation_error = _build_student_payload(row or {})
+            if validation_error:
+                errors.append({"row": index, "error": validation_error})
+                continue
+
+            try:
+                created = create_student(payload)
+                created_students.append(created)
+            except DuplicateKeyError:
+                errors.append({"row": index, "student_id": payload.get("student_id"), "error": "duplicate student_id, enrollment_id or email"})
+            except Exception as error:
+                if "Duplicate entry" in str(error):
+                    errors.append({"row": index, "student_id": payload.get("student_id"), "error": "duplicate student_id, enrollment_id or email"})
+                else:
+                    errors.append({"row": index, "student_id": payload.get("student_id"), "error": str(error)})
+
+        status_code = 201 if len(errors) == 0 else (200 if len(created_students) > 0 else 400)
+        return (
+            jsonify(
+                {
+                    "message": "Bulk student import processed",
+                    "created_count": len(created_students),
+                    "failed_count": len(errors),
+                    "created_students": created_students,
+                    "errors": errors,
+                }
+            ),
+            status_code,
+        )
+    except Exception as error:
+        return jsonify({"error": f"Failed to import students: {str(error)}"}), 500
 
 
 # Update an existing student profile using its MongoDB ObjectId.
@@ -140,6 +194,8 @@ def update_student_route(student_id):
     except DuplicateKeyError:
         return jsonify({"error": "student_id, enrollment_id or email already exists"}), 409
     except Exception as error:
+        if "Duplicate entry" in str(error):
+            return jsonify({"error": "student_id, enrollment_id or email already exists"}), 409
         return jsonify({"error": f"Failed to update student: {str(error)}"}), 500
 
 

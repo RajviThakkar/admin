@@ -1,139 +1,132 @@
-import { useMemo, useState } from 'react'
-import AlertBanner from '../components/AlertBanner'
+// frontend/src/pages/PredictCGPA.jsx
+// Replaces whatever was in this file — fully wired to POST /predict-score
 
-function PredictCGPA() {
-  const [subjects, setSubjects] = useState([])
-  const [predicted, setPredicted] = useState(null)
+import { useState } from 'react'
+import { predictScore } from '../services/mlApi'
 
-  const isValid = useMemo(
-    () => subjects.length > 0,
-    [subjects]
-  )
+const INITIAL = {
+  quiz_avg:       '',
+  assignment_avg: '',
+  exam_avg:       '',
+  attendance_pct: '',
+  prev_gpa:       '',
+  study_hours:    '',
+}
 
-  const addSubject = () => {
-    setSubjects((prev) => [...prev, { id: Date.now(), name: '', gpa: 0, credit: 0 }])
-    setPredicted(null)
-  }
+const GRADE_STYLES = {
+  'Distinction':        'bg-green-50  border-green-300  text-green-700',
+  'First Class':        'bg-blue-50   border-blue-300   text-blue-700',
+  'Second Class':       'bg-yellow-50 border-yellow-300 text-yellow-700',
+  'Pass':               'bg-orange-50 border-orange-300 text-orange-700',
+  'At Risk of Failing': 'bg-red-50    border-red-300    text-red-700',
+}
 
-  const removeSubject = (id) => {
-    setSubjects((prev) => prev.filter((s) => s.id !== id))
-    setPredicted(null)
-  }
+export default function PredictCGPA() {
+  const [form, setForm]       = useState(INITIAL)
+  const [result, setResult]   = useState(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError]     = useState('')
 
-  const updateSubject = (id, field, value) => {
-    setSubjects((prev) =>
-      prev.map((s) => (s.id === id ? { ...s, [field]: field === 'name' ? value : Number(value) } : s))
-    )
-    setPredicted(null)
-  }
+  const set = (e) => setForm((p) => ({ ...p, [e.target.name]: e.target.value }))
 
-  const handleCalculate = () => {
-    if (!isValid) return
-    const totalWeightedGPA = subjects.reduce((sum, s) => sum + s.gpa * s.credit, 0)
-    const totalCredits = subjects.reduce((sum, s) => sum + s.credit, 0)
-    if (totalCredits === 0) {
-      setPredicted('--')
-      return
+  const handleSubmit = async (e) => {
+    e.preventDefault()
+    setError('')
+    setResult(null)
+    setLoading(true)
+    try {
+      const payload = {
+        quiz_avg:       parseFloat(form.quiz_avg),
+        assignment_avg: parseFloat(form.assignment_avg),
+        exam_avg:       parseFloat(form.exam_avg),
+        attendance_pct: parseFloat(form.attendance_pct),
+        prev_gpa:       parseFloat(form.prev_gpa),
+        study_hours:    parseFloat(form.study_hours),
+      }
+      const data = await predictScore(payload)
+      setResult(data)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setLoading(false)
     }
-    const cgpa = (totalWeightedGPA / totalCredits).toFixed(2)
-    setPredicted(cgpa)
   }
 
   return (
-    <div className="space-y-6">
-      <AlertBanner
-        tone="info"
-        title="CGPA Prediction"
-        message="Enter expected GPA (0-4) and credit hours for each subject, then click Calculate to get your predicted CGPA."
-      />
+    <div className="max-w-xl mx-auto py-6 space-y-6">
+      <h1 className="text-2xl font-bold text-edu-navy">Predict My Score</h1>
 
-      <section className="rounded-soft bg-white p-5 shadow-soft">
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-edu-navy">Add Subjects</h2>
-          <button
-            type="button"
-            onClick={addSubject}
-            className="rounded-lg bg-edu-teal px-3 py-1.5 text-sm font-medium text-white transition hover:bg-edu-blue"
-          >
-            + Add Subject
-          </button>
-        </div>
+      <form onSubmit={handleSubmit} className="bg-white rounded-2xl shadow p-6 space-y-4">
 
-        {subjects.length === 0 ? (
-          <p className="text-sm text-edu-navy/50">No subjects added yet. Click "+ Add Subject" to begin.</p>
-        ) : (
-          <div className="space-y-3">
-            {subjects.map((subject) => (
-              <div key={subject.id} className="grid gap-3 rounded-lg border border-edu-blue/20 bg-edu-bg p-4 sm:grid-cols-4 sm:items-end">
-                <label className="flex flex-col gap-1">
-                  <span className="text-xs font-medium text-edu-navy/70">Subject Name</span>
-                  <input
-                    type="text"
-                    value={subject.name}
-                    onChange={(e) => updateSubject(subject.id, 'name', e.target.value)}
-                    placeholder="e.g. Mathematics"
-                    className="rounded-lg border border-edu-blue/20 bg-white px-3 py-2 text-sm outline-none transition focus:border-edu-teal focus:ring-2 focus:ring-edu-teal/25"
-                  />
-                </label>
-
-                <label className="flex flex-col gap-1">
-                  <span className="text-xs font-medium text-edu-navy/70">Expected GPA (0–4)</span>
-                  <input
-                    type="number"
-                    min="0"
-                    max="4"
-                    step="0.1"
-                    value={subject.gpa}
-                    onChange={(e) => updateSubject(subject.id, 'gpa', e.target.value)}
-                    placeholder="e.g. 3.5"
-                    className="rounded-lg border border-edu-blue/20 bg-white px-3 py-2 text-sm outline-none transition focus:border-edu-teal focus:ring-2 focus:ring-edu-teal/25"
-                  />
-                </label>
-
-                <label className="flex flex-col gap-1">
-                  <span className="text-xs font-medium text-edu-navy/70">Credit Hours</span>
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.5"
-                    value={subject.credit}
-                    onChange={(e) => updateSubject(subject.id, 'credit', e.target.value)}
-                    placeholder="e.g. 3"
-                    className="rounded-lg border border-edu-blue/20 bg-white px-3 py-2 text-sm outline-none transition focus:border-edu-teal focus:ring-2 focus:ring-edu-teal/25"
-                  />
-                </label>
-
-                <button
-                  type="button"
-                  onClick={() => removeSubject(subject.id)}
-                  className="rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs font-medium text-red-600 transition hover:bg-red-100"
-                >
-                  Remove
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
+        <Field label="Quiz average (%)"        name="quiz_avg"       value={form.quiz_avg}       onChange={set} placeholder="e.g. 72" />
+        <Field label="Assignment average (%)"  name="assignment_avg" value={form.assignment_avg} onChange={set} placeholder="e.g. 85" />
+        <Field label="Exam average (%)"        name="exam_avg"       value={form.exam_avg}       onChange={set} placeholder="e.g. 60" />
+        <Field label="Attendance (%)"          name="attendance_pct" value={form.attendance_pct} onChange={set} placeholder="e.g. 80" />
+        <Field label="Previous semester GPA (0–100)" name="prev_gpa" value={form.prev_gpa}       onChange={set} placeholder="e.g. 65" />
+        <Field label="Daily study hours"       name="study_hours"    value={form.study_hours}    onChange={set} placeholder="e.g. 2.5" step="0.5" />
 
         <button
-          type="button"
-          onClick={handleCalculate}
-          disabled={!isValid}
-          className="mt-5 rounded-lg bg-edu-navy px-5 py-2.5 font-medium text-white transition hover:bg-edu-blue disabled:cursor-not-allowed disabled:opacity-60"
+          type="submit"
+          disabled={loading}
+          className="w-full py-2.5 rounded-xl bg-edu-navy text-white font-semibold hover:opacity-90 disabled:opacity-50 transition"
         >
-          Calculate CGPA
+          {loading ? 'Predicting…' : 'Predict My Score'}
         </button>
-      </section>
+      </form>
 
-      <section className="rounded-soft bg-white p-5 shadow-soft">
-        <h2 className="text-lg font-semibold text-edu-navy">Predicted CGPA</h2>
-        <p className="mt-2 text-sm text-edu-blue">Your weighted CGPA prediction:</p>
-        <div className="mt-3 inline-flex items-center rounded-xl bg-edu-blue/12 px-4 py-2">
-          <span className="text-2xl font-bold text-edu-navy">{predicted ?? '--'}</span>
+      {/* Error */}
+      {error && (
+        <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm">
+          ⚠️ {error}
+          {error.toLowerCase().includes('fetch') && (
+            <p className="mt-1 text-xs">Make sure <code>python api.py</code> is running on port 5000.</p>
+          )}
         </div>
-      </section>
+      )}
+
+      {/* Result */}
+      {result && (
+        <div className={`p-5 rounded-2xl border ${GRADE_STYLES[result.grade] || 'bg-gray-50 border-gray-200'}`}>
+          <div className="flex items-center justify-between mb-1">
+            <h2 className="text-2xl font-bold">{result.predicted_score}<span className="text-base font-normal opacity-60"> / 100</span></h2>
+            <span className="text-sm font-semibold px-3 py-1 rounded-full bg-white bg-opacity-60">{result.grade}</span>
+          </div>
+
+          <p className="text-sm mb-4 opacity-80">{result.improvement}</p>
+
+          {result.suggestions?.length > 0 && (
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide opacity-60 mb-2">Suggestions</p>
+              <ul className="space-y-1">
+                {result.suggestions.map((s, i) => (
+                  <li key={i} className="text-sm flex gap-2">
+                    <span>•</span><span>{s}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   )
 }
 
-export default PredictCGPA
+function Field({ label, name, value, onChange, placeholder, step = 'any' }) {
+  return (
+    <div>
+      <label className="block text-sm font-medium text-gray-600 mb-1">{label}</label>
+      <input
+        type="number"
+        step={step}
+        name={name}
+        value={value}
+        onChange={onChange}
+        placeholder={placeholder}
+        required
+        min={0}
+        className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-edu-navy"
+      />
+    </div>
+  )
+}

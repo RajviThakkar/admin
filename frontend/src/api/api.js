@@ -1,7 +1,7 @@
 import axios from 'axios'
 
 const api = axios.create({
-  baseURL: 'http://192.168.1.25:4000',
+  baseURL: import.meta.env.VITE_BACKEND_URL || 'http://127.0.0.1:5000',
 })
 
 export default api
